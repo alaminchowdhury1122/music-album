@@ -3,15 +3,24 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Love Playlist for [Girlfriend's Name]</title>
+    <title>Love Playlist for Mrs. Chowdhury</title>
     <style>
+        * { box-sizing: border-box; }
+
         body {
+            margin: 0;
+            min-height: 100vh;
             background: linear-gradient(to right, #ffafbd, #ffc3a0);
             font-family: Arial, sans-serif;
             color: #fff;
             text-align: center;
             padding: 20px;
+            transition: padding-right .3s ease;
         }
+
+        /* Desktop: playlist shifts left when the side player opens */
+        body.player-open { padding-right: 420px; }
+
         .playlist-container {
             max-width: 600px;
             margin: 0 auto;
@@ -20,23 +29,9 @@
             border-radius: 20px;
             box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
         }
-        .song {
-            margin: 20px 0;
-            padding: 10px;
-            background: rgba(255, 255, 255, 0.2);
-            border-radius: 10px;
-            text-align: left;
-        }
-        .song a {
-            color: #ff6f91;
-            text-decoration: none;
-            font-size: 20px;
-        }
-        .song p {
-            font-size: 16px;
-            color: #fff;
-            margin-top: 5px;
-        }
+
+        .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
         button {
             padding: 12px 25px;
             background: #ff6f91;
@@ -46,108 +41,308 @@
             cursor: pointer;
             font-size: 18px;
         }
-        button:hover {
-            background: #ff3e6c;
+        button:hover { background: #ff3e6c; }
+        button:focus-visible, .song:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+        button[hidden] { display: none; }
+
+        /* ---------- Song list ---------- */
+        .song {
+            display: block;
+            width: 100%;
+            margin: 14px 0;
+            padding: 12px 14px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+            text-align: left;
+            cursor: pointer;
+            border: 2px solid transparent;
+            color: #fff;
+            font: inherit;
+        }
+        .song:hover { background: rgba(255, 255, 255, 0.3); }
+        .song.active { border-color: #fff; background: rgba(255, 111, 145, 0.55); }
+        .song .title { font-size: 20px; font-weight: bold; }
+        .song .msg { font-size: 15px; margin: 6px 0 0; opacity: .95; }
+
+        /* ---------- Player panel ---------- */
+        .player-panel {
+            position: fixed;
+            top: 0; right: 0; bottom: 0;
+            width: 400px;
+            max-width: 100%;
+            background: #2b1a2f;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding: 16px;
+            box-shadow: -8px 0 32px rgba(0, 0, 0, 0.35);
+            transform: translateX(105%);
+            transition: transform .3s ease;
+            z-index: 10;
+            text-align: left;
+        }
+        .player-panel.open { transform: translateX(0); }
+
+        .panel-head { display: flex; align-items: center; gap: 8px; }
+        .panel-head .now { flex: 1; min-width: 0; }
+        .panel-head .now small { opacity: .7; display: block; }
+        .panel-head .now strong {
+            display: block; font-size: 17px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .icon-btn { padding: 8px 12px; font-size: 16px; background: rgba(255,255,255,.15); }
+        .icon-btn:hover { background: rgba(255,255,255,.3); }
+
+        .video-wrap {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            background: #000;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        .video-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
+        .caption { margin: 0; font-size: 15px; opacity: .9; }
+
+        .controls { display: flex; gap: 8px; justify-content: center; }
+        .controls button { padding: 10px 16px; font-size: 16px; }
+
+        .error {
+            display: none;
+            background: rgba(255, 80, 80, .2);
+            border-radius: 8px;
+            padding: 10px;
+            font-size: 14px;
+        }
+        .error a { color: #ffd3dd; }
+        .error.show { display: block; }
+
+        /* Mobile: player becomes a bottom sheet */
+        @media (max-width: 800px) {
+            body.player-open { padding-right: 20px; padding-bottom: 60vh; }
+            .player-panel {
+                top: auto; left: 0; right: 0; width: 100%;
+                max-height: 70vh;
+                border-radius: 16px 16px 0 0;
+                box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.35);
+                transform: translateY(105%);
+            }
+            .player-panel.open { transform: translateY(0); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            body, .player-panel { transition: none; }
         }
     </style>
 </head>
 <body>
     <div class="playlist-container">
         <h1>Love Playlist for Mrs. Chowdhury 💕</h1>
-        <button onclick="generatePlaylist()">Generate Your Playlist 🎶</button>
+        <div class="actions">
+            <button id="generateBtn">Generate Your Playlist 🎶</button>
+            <button id="shuffleBtn" hidden>Shuffle 🔀</button>
+        </div>
         <div id="playlist"></div>
     </div>
+
+    <aside class="player-panel" id="playerPanel" aria-label="Music player">
+        <div class="panel-head">
+            <div class="now">
+                <small>Now playing</small>
+                <strong id="nowTitle">—</strong>
+            </div>
+            <button class="icon-btn" id="fullscreenBtn" title="Full screen" aria-label="Full screen">⛶</button>
+            <button class="icon-btn" id="closeBtn" title="Close player" aria-label="Close player">✕</button>
+        </div>
+
+        <div class="video-wrap" id="videoWrap">
+            <div id="ytPlayer"></div>
+        </div>
+
+        <p class="caption" id="nowCaption"></p>
+
+        <div class="controls">
+            <button id="prevBtn" aria-label="Previous song">⏮</button>
+            <button id="playPauseBtn" aria-label="Play or pause">⏯</button>
+            <button id="nextBtn" aria-label="Next song">⏭</button>
+        </div>
+
+        <div class="error" id="errorBox">
+            This song can't be played inside the page.
+            <a id="ytLink" href="#" target="_blank" rel="noopener">Open on YouTube</a>
+        </div>
+    </aside>
+
     <script>
+        // Only the YouTube video ID is needed now (not the full link).
         const songs = [
-            { name: "Perfect - Ed Sheeran", link: "https://www.youtube.com/watch?v=2Vv-BfVoq4g", message: "This reminds me of our first date! ❤️" },
-           
-            { name: "Mohabbat Barsa De", link: "https://www.youtube.com/watch?v=xNtRWIAs4mM&list=RDMM&index=3", message: "This song makes me think of our future together! 💖" },
-            { name: "All of Me - John Legend", link: "https://www.youtube.com/watch?v=450p7goxZqg", message: "A song that perfectly describes my feelings for you! 🌹" },
-            
+            { name: "Perfect - Ed Sheeran", id: "2Vv-BfVoq4g", message: "This reminds me of our first date! ❤️" },
+            { name: "Mohabbat Barsa De", id: "xNtRWIAs4mM", message: "This song makes me think of our future together! 💖" },
+            { name: "All of Me - John Legend", id: "450p7goxZqg", message: "A song that perfectly describes my feelings for you! 🌹" },
+            { name: "Tu Zaroori", id: "AkXAUqfCdmA", message: "A beautiful melody to cherish!" },
+            { name: "Tu Hain Toh Main Hoon", id: "CKJA9blyMUg", message: "This one always makes me smile!" },
+            { name: "Enna Sona", id: "mrdRHsIkK_c", message: "A tune that reminds me of us!" },
+            { name: "Fakira", id: "QMj-yiMHAy0", message: "A song that speaks to my heart!" },
+            { name: "Humsafar", id: "8v-TWxPWIWc", message: "This one is so special to me!" },
+            { name: "Wajah Tum Ho", id: "__ZvXBf1rmw", message: "A melody that brings back memories!" },
+            { name: "Pal Pal Dil Ke Paas", id: "lgTHGZF3BQw", message: "A song that makes me think of you!" },
+            { name: "Jo Tum Mere Ho", id: "ilNt2bikxDI", message: "This one is close to my heart!" },
+            { name: "Khuda Bhi", id: "IgK5-PUeARg", message: "A tune that feels like us!" },
+            { name: "Borbaad Hoyechi Ami", id: "TL3jqMCFKDc", message: "A song that lifts my spirits!" },
+            { name: "Jane Mon", id: "k6QrKo25q84", message: "This one is unforgettable!" },
+            { name: "Ki Nesha", id: "I2xTNurNLcI", message: "A melody that warms my heart!" },
+            { name: "Obujh Bhalobasha", id: "9i2XMLZCt34", message: "A song that feels like a hug!" },
+            { name: "O Mere Dil Ke Chain", id: "w--g30WTfBs", message: "This one is pure magic!" },
+            { name: "Main Teri Ankhon Mein Rahta Hoon", id: "RNYQf3Wz1yw", message: "A tune that makes me dream!" },
+            { name: "Tumi Jodi Amake", id: "xtp7oAOsyzo", message: "A song that touches my soul!" },
+            { name: "Shorolotar Protima", id: "aOOhYDZRlbY", message: "This one is so meaningful!" },
+            { name: "Hale Dil Tujhko Sunata", id: "uSibwB2TQC4", message: "A melody that stays with me!" },
+            { name: "Wajah Tum Ho (Version 2)", id: "Y-Vgaz7SbWs", message: "A song that feels timeless!" }
         ];
-        function generatePlaylist() {
-            const playlistDiv = document.getElementById('playlist');
-            playlistDiv.innerHTML = '';
-            songs.forEach(song => {
-                const songDiv = document.createElement('div');
-                songDiv.className = 'song';
-                songDiv.innerHTML = `
-                    <a href="${song.link}" target="_blank">${song.name}</a>
-                    <p>${song.message}</p>
-                `;
-                playlistDiv.appendChild(songDiv);
+
+        // Working copy so shuffle never changes the original order
+        let queue = songs.slice();
+        let currentIndex = -1;
+
+        const $ = id => document.getElementById(id);
+        const playlistDiv = $('playlist');
+        const panel = $('playerPanel');
+
+        // ---------- Render ----------
+        function renderPlaylist() {
+            playlistDiv.textContent = '';
+            queue.forEach((song, i) => {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.className = 'song' + (i === currentIndex ? ' active' : '');
+                item.dataset.index = i;
+
+                const title = document.createElement('div');
+                title.className = 'title';
+                title.textContent = `${i + 1}. ${song.name}`;
+
+                const msg = document.createElement('p');
+                msg.className = 'msg';
+                msg.textContent = song.message;
+
+                item.append(title, msg);
+                item.addEventListener('click', () => playSong(i));
+                playlistDiv.appendChild(item);
             });
         }
+
+        function generatePlaylist() {
+            renderPlaylist();
+            $('shuffleBtn').hidden = false;
+        }
+
+        function shufflePlaylist() {
+            const playingId = currentIndex >= 0 ? queue[currentIndex].id : null;
+            // Fisher-Yates (a proper shuffle, unlike sort(() => Math.random() - 0.5))
+            for (let i = queue.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [queue[i], queue[j]] = [queue[j], queue[i]];
+            }
+            currentIndex = playingId ? queue.findIndex(s => s.id === playingId) : -1;
+            renderPlaylist();
+        }
+
+        // ---------- YouTube player ----------
+        let player = null;
+        let apiReady = false;
+        let pendingId = null;
+
+        // Called automatically by the YouTube IFrame API script
+        window.onYouTubeIframeAPIReady = function () {
+            apiReady = true;
+            player = new YT.Player('ytPlayer', {
+                width: '100%',
+                height: '100%',
+                videoId: pendingId || undefined,
+                playerVars: { autoplay: 1, playsinline: 1, rel: 0, fs: 1 },
+                events: {
+                    onStateChange: e => { if (e.data === YT.PlayerState.ENDED) nextSong(); },
+                    onError: showError
+                }
+            });
+        };
+
+        function loadYouTubeApi() {
+            if (document.getElementById('yt-api')) return;
+            const tag = document.createElement('script');
+            tag.id = 'yt-api';
+            tag.src = 'https://www.youtube.com/iframe_api';
+            document.head.appendChild(tag);
+        }
+
+        function showError() {
+            const song = queue[currentIndex];
+            $('ytLink').href = `https://www.youtube.com/watch?v=${song.id}`;
+            $('errorBox').classList.add('show');
+        }
+
+        function playSong(index) {
+            if (index < 0 || index >= queue.length) return;
+            currentIndex = index;
+            const song = queue[index];
+
+            $('nowTitle').textContent = song.name;
+            $('nowCaption').textContent = song.message;
+            $('errorBox').classList.remove('show');
+
+            panel.classList.add('open');
+            document.body.classList.add('player-open');
+
+            if (player && player.loadVideoById) {
+                player.loadVideoById(song.id);
+            } else {
+                pendingId = song.id;
+                loadYouTubeApi();
+            }
+
+            document.querySelectorAll('.song').forEach((el, i) => {
+                el.classList.toggle('active', i === index);
+            });
+        }
+
+        function nextSong() { playSong((currentIndex + 1) % queue.length); }
+        function prevSong() { playSong((currentIndex - 1 + queue.length) % queue.length); }
+
+        function togglePlayPause() {
+            if (!player || !player.getPlayerState) return;
+            const state = player.getPlayerState();
+            if (state === YT.PlayerState.PLAYING) player.pauseVideo();
+            else player.playVideo();
+        }
+
+        function closePlayer() {
+            if (player && player.stopVideo) player.stopVideo();
+            panel.classList.remove('open');
+            document.body.classList.remove('player-open');
+            currentIndex = -1;
+            document.querySelectorAll('.song').forEach(el => el.classList.remove('active'));
+        }
+
+        function goFullscreen() {
+            const el = $('videoWrap');
+            const req = el.requestFullscreen || el.webkitRequestFullscreen;
+            if (req) {
+                req.call(el);
+            } else {
+                alert('Full screen is not supported here. Use the full screen button inside the video.');
+            }
+        }
+
+        // ---------- Wire up buttons ----------
+        $('generateBtn').addEventListener('click', generatePlaylist);
+        $('shuffleBtn').addEventListener('click', shufflePlaylist);
+        $('nextBtn').addEventListener('click', nextSong);
+        $('prevBtn').addEventListener('click', prevSong);
+        $('playPauseBtn').addEventListener('click', togglePlayPause);
+        $('closeBtn').addEventListener('click', closePlayer);
+        $('fullscreenBtn').addEventListener('click', goFullscreen);
     </script>
-
-
-
-
 </body>
 </html>
-
-
-
-
-
-
-
-<script>
-    const additionalSongs = [
-        { name: "Tu Zaroori", link: "https://www.youtube.com/watch?v=AkXAUqfCdmA&list=RDCKJA9blyMUg&index=6", message: "A beautiful melody to cherish!" },
-        { name: "Tu Hain Toh Main Hoon", link: "https://www.youtube.com/watch?v=CKJA9blyMUg&list=RDCKJA9blyMUg&index=1", message: "This one always makes me smile!" },
-        { name: "Enna Sona ", link: "https://www.youtube.com/watch?v=mrdRHsIkK_c&list=RDCKJA9blyMUg&index=2", message: "A tune that reminds me of us!" },
-        { name: "Fakira", link: "https://www.youtube.com/watch?v=QMj-yiMHAy0&list=RDCKJA9blyMUg&index=5", message: "A song that speaks to my heart!" },
-        { name: "Humsafar", link: "https://www.youtube.com/watch?v=8v-TWxPWIWc&list=RDCKJA9blyMUg&index=9", message: "This one is so special to me!" },
-        { name: "WAJAH TUM HO ", link: "https://www.youtube.com/watch?v=__ZvXBf1rmw&list=RDCKJA9blyMUg&index=12", message: "A melody that brings back memories!" },
-        { name: "Pal Pal Dil Ke Paas", link: "https://www.youtube.com/watch?v=lgTHGZF3BQw&list=RDCKJA9blyMUg&index=13", message: "A song that makes me think of you!" },
-        { name: "JO TUM MERE HO ", link: "https://www.youtube.com/watch?v=ilNt2bikxDI&list=RDCKJA9blyMUg&index=14", message: "This one is close to my heart!" },
-        { name: "Khuda Bhi", link: "https://www.youtube.com/watch?v=IgK5-PUeARg&list=RDCKJA9blyMUg&index=23", message: "A tune that feels like us!" },
-        { name: "Borbaad Hoyechi Ami", link: "https://www.youtube.com/watch?v=TL3jqMCFKDc", message: "A song that lifts my spirits!" },
-        { name: "Jane Mon", link: "https://www.youtube.com/watch?v=k6QrKo25q84&list=RDTL3jqMCFKDc&index=3", message: "This one is unforgettable!" },
-        { name: " Ki Nesha ", link: "https://www.youtube.com/watch?v=I2xTNurNLcI&list=RDTL3jqMCFKDc&index=6", message: "A melody that warms my heart!" },
-        { name: "Obujh Bhalobasha", link: "https://www.youtube.com/watch?v=9i2XMLZCt34&list=RDTL3jqMCFKDc&index=8", message: "A song that feels like a hug!" },
-        { name: "O Mere Dil Ke Chain", link: "https://www.youtube.com/watch?v=w--g30WTfBs&list=RDTL3jqMCFKDc&index=17", message: "This one is pure magic!" },
-        { name: "Main Teri Ankhon Mein Rahta Hoon", link: "https://www.youtube.com/watch?v=RNYQf3Wz1yw", message: "A tune that makes me dream!" },
-        { name: "Tumi jodi amaka ", link: "https://www.youtube.com/watch?v=xtp7oAOsyzo", message: "A song that touches my soul!" },
-        { name: "Shorolotar Protima", link: "https://www.youtube.com/watch?v=aOOhYDZRlbY", message: "This one is so meaningful!" },
-        { name: "Hale Dil Tujhko Sunata", link: "https://www.youtube.com/watch?v=uSibwB2TQC4&list=RDMM&start_radio=1&rv=aOOhYDZRlbY", message: "A melody that stays with me!" },
-        { name: "Wajah Tum Ho", link: "https://www.youtube.com/watch?v=Y-Vgaz7SbWs", message: "A song that feels timeless!" }
-        
-    ];
-
-    additionalSongs.forEach(song => songs.push(song));
-</script>
-<script>
-    // Add song name with song title
-    const songTitles = document.querySelectorAll('.song a');
-    songTitles.forEach((title, index) => {
-        title.innerHTML = `${index + 1}. ${title.innerHTML}`;
-    });
-</script>
-<script></script>
-
-<script>
-    // Add matching song captions
-    const songCaptions = document.querySelectorAll('.song p');
-    songCaptions.forEach((caption, index) => {
-        caption.innerHTML = `Caption: ${songs[index].message}`;
-    });
-</script>
-
-<script>
-    // Add a feature to shuffle the playlist
-    function shufflePlaylist() {
-        const shuffledSongs = songs.sort(() => Math.random() - 0.5);
-        const playlistDiv = document.getElementById('playlist');
-        playlistDiv.innerHTML = '';
-        shuffledSongs.forEach(song => {
-            const songDiv = document.createElement('div');
-            songDiv.className = 'song';
-            songDiv.innerHTML = `
-                <a href="${song.link}" target="_blank">${song.name}</a>
-                <p>${song.message}</p>
-            `;
-            playlistDiv.appendChild(songDiv);
-        });
-    }
